@@ -1,0 +1,18 @@
+// Title:       Code execution on Azure VMs: Run Command and Custom Script Extension
+// Platform:    Microsoft Sentinel / Log Analytics
+// Tables:      AzureActivity
+// MITRE:       T1651
+// Description: Run Command (classic action or managed runCommands resource) and extension writes run code as SYSTEM/root inside VMs from the control plane.
+// Tuning:      Your own triage (Invoke-AzVMTriage.ps1, RunCommandName huntkit-*) and patch tooling will appear; filter by Caller.
+let lookback = 30d;
+AzureActivity
+| where TimeGenerated > ago(lookback)
+| where OperationNameValue in~ ("MICROSOFT.COMPUTE/VIRTUALMACHINES/RUNCOMMAND/ACTION",
+                                "MICROSOFT.COMPUTE/VIRTUALMACHINES/RUNCOMMANDS/WRITE",
+                                "MICROSOFT.COMPUTE/VIRTUALMACHINES/EXTENSIONS/WRITE",
+                                "MICROSOFT.COMPUTE/VIRTUALMACHINESCALESETS/VIRTUALMACHINES/RUNCOMMAND/ACTION")
+| where ActivityStatusValue in~ ("Success", "Succeeded", "Start", "Started", "Accepted")
+| extend VM = tostring(split(_ResourceId, "/")[8])
+| summarize Count = count(), First = min(TimeGenerated), Last = max(TimeGenerated), Ops = make_set(OperationNameValue)
+    by Caller, CallerIpAddress, VM, ResourceGroup
+| order by Last desc

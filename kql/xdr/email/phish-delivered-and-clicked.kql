@@ -1,0 +1,19 @@
+// Title:       Phishing delivered to inbox and the URL clicked
+// Platform:    Microsoft Defender XDR advanced hunting (Graph runHuntingQuery)
+// Tables:      EmailEvents, UrlClickEvents
+// MITRE:       T1566.002
+// Description: Messages flagged as phish that still reached the inbox, joined to Safe Links clicks that were allowed.
+// Tuning:      Needs Defender for Office 365 Plan 2.
+let lookback = 7d;
+EmailEvents
+| where Timestamp > ago(lookback)
+| where ThreatTypes has "Phish" and DeliveryLocation in ("Inbox/folder", "Inbox")
+| project NetworkMessageId, Timestamp, SenderFromAddress, RecipientEmailAddress, Subject, ThreatTypes
+| join kind=inner (
+    UrlClickEvents
+    | where Timestamp > ago(lookback)
+    | where ActionType == "ClickAllowed" or IsClickedThrough == true
+    | project NetworkMessageId, ClickTime = Timestamp, Url, ClickIP = IPAddress, AccountUpn
+  ) on NetworkMessageId
+| project Timestamp, ClickTime, SenderFromAddress, RecipientEmailAddress, AccountUpn, Subject, Url, ClickIP, ThreatTypes
+| order by ClickTime desc

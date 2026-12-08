@@ -1,0 +1,18 @@
+// Title:       Logging disabled or reduced in Azure
+// Platform:    Microsoft Sentinel / Log Analytics
+// Tables:      AzureActivity
+// MITRE:       T1562.008
+// Description: Deletion of diagnostic settings, data collection rules or their associations, Log Analytics workspaces, and Defender plan downgrades.
+// Tuning:      Infrastructure-as-code redeployments can delete and recreate settings; look for deletes without a matching recreate.
+let lookback = 30d;
+AzureActivity
+| where TimeGenerated > ago(lookback)
+| where OperationNameValue in~ ("MICROSOFT.INSIGHTS/DIAGNOSTICSETTINGS/DELETE",
+                                "MICROSOFT.INSIGHTS/DATACOLLECTIONRULES/DELETE",
+                                "MICROSOFT.INSIGHTS/DATACOLLECTIONRULEASSOCIATIONS/DELETE",
+                                "MICROSOFT.OPERATIONALINSIGHTS/WORKSPACES/DELETE",
+                                "MICROSOFT.SECURITY/PRICINGS/WRITE",
+                                "MICROSOFT.SECURITYINSIGHTS/ALERTRULES/DELETE")
+| where ActivityStatusValue in~ ("Success", "Succeeded")
+| project TimeGenerated, OperationNameValue, Caller, CallerIpAddress, _ResourceId, Properties_d
+| order by TimeGenerated desc

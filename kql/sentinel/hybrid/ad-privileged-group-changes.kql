@@ -1,0 +1,17 @@
+// Title:       On-premises privileged group membership changes
+// Platform:    Microsoft Sentinel / Log Analytics
+// Tables:      SecurityEvent
+// MITRE:       T1098
+// Description: Members added to Domain Admins, Enterprise Admins, Administrators, Schema Admins and other protected groups (4728/4732/4756).
+// Tuning:      Needs Security Group Management auditing on DCs and the Windows Security Events connector on DCs.
+let lookback = 30d;
+let Privileged = dynamic(["Domain Admins", "Enterprise Admins", "Schema Admins", "Administrators", "Account Operators",
+                          "Backup Operators", "Server Operators", "DnsAdmins", "Group Policy Creator Owners", "Key Admins",
+                          "Enterprise Key Admins"]);
+SecurityEvent
+| where TimeGenerated > ago(lookback)
+| where EventID in (4728, 4732, 4756)
+| where TargetUserName in~ (Privileged)
+| project TimeGenerated, Computer, Group = TargetUserName, MemberAdded = MemberName, MemberSid,
+          AddedBy = SubjectAccount, EventID
+| order by TimeGenerated desc

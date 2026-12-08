@@ -1,0 +1,20 @@
+// Title:       Suspicious Exchange Online inbox rules (BEC)
+// Platform:    Microsoft Sentinel / Log Analytics
+// Tables:      OfficeActivity
+// MITRE:       T1564.008
+// Description: Rules that delete, move to RSS/Archive/Conversation History, or forward mail, especially with finance or security keywords.
+// Tuning:      Parameters is a JSON array of name/value pairs; the parse below flattens it.
+let lookback = 30d;
+let Keywords = dynamic(["invoice", "payment", "wire", "bank", "password", "security", "phish", "hacked", "mfa", "urgent"]);
+OfficeActivity
+| where TimeGenerated > ago(lookback)
+| where OfficeWorkload == "Exchange"
+| where Operation in~ ("New-InboxRule", "Set-InboxRule", "UpdateInboxRules")
+| extend P = tostring(Parameters)
+| extend Deletes = P has_any ("DeleteMessage", "SoftDeleteMessage"),
+         MovesHidden = P has_any ("RSS", "Archive", "Conversation History", "Junk"),
+         Forwards = P has_any ("ForwardTo", "RedirectTo", "ForwardAsAttachmentTo"),
+         KeywordHit = P has_any (Keywords)
+| where Deletes or MovesHidden or Forwards or KeywordHit
+| project TimeGenerated, UserId, ClientIP, Operation, Deletes, MovesHidden, Forwards, KeywordHit, Parameters
+| order by TimeGenerated desc

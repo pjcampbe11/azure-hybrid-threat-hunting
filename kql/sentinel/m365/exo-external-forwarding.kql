@@ -1,0 +1,13 @@
+// Title:       Mailbox forwarding set to an external address
+// Platform:    Microsoft Sentinel / Log Analytics
+// Tables:      OfficeActivity
+// MITRE:       T1114.003
+// Description: Set-Mailbox with ForwardingSmtpAddress / DeliverToMailboxAndForward.
+// Tuning:      Outbound spam policy may block automatic forwarding anyway; the attempt still matters.
+let lookback = 30d;
+OfficeActivity
+| where TimeGenerated > ago(lookback)
+| where Operation =~ "Set-Mailbox"
+| where tostring(Parameters) has_any ("ForwardingSmtpAddress", "ForwardingAddress", "DeliverToMailboxAndForward")
+| project TimeGenerated, UserId, ClientIP, OfficeObjectId, Parameters
+| order by TimeGenerated desc

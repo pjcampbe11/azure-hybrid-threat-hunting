@@ -1,0 +1,14 @@
+// Title:       Azure RBAC role assignments created
+// Platform:    Microsoft Sentinel / Log Analytics
+// Tables:      AzureActivity
+// MITRE:       T1098
+// Description: New role assignments on subscriptions, resource groups or resources. Owner / User Access Administrator / Contributor grants are the ones to review first.
+// Tuning:      The role GUID is in Properties_d; map it with az role definition list if you need the name.
+let lookback = 30d;
+AzureActivity
+| where TimeGenerated > ago(lookback)
+| where OperationNameValue =~ "MICROSOFT.AUTHORIZATION/ROLEASSIGNMENTS/WRITE"
+| where ActivityStatusValue in~ ("Success", "Succeeded")
+| extend RequestBody = tostring(parse_json(tostring(Properties_d.requestbody)))
+| project TimeGenerated, Caller, CallerIpAddress, _ResourceId, RequestBody, CorrelationId
+| order by TimeGenerated desc

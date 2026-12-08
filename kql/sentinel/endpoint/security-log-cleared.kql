@@ -1,0 +1,12 @@
+// Title:       Security log cleared or audit policy changed
+// Platform:    Microsoft Sentinel / Log Analytics
+// Tables:      SecurityEvent
+// MITRE:       T1070.001, T1562.002
+// Description: 1102 (audit log cleared) and 4719 (system audit policy changed).
+// Tuning:      Rarely legitimate on servers. Treat any 1102 on a DC, AD FS or Entra Connect server as an incident.
+let lookback = 30d;
+SecurityEvent
+| where TimeGenerated > ago(lookback)
+| where EventID in (1102, 4719)
+| project TimeGenerated, Computer, EventID, Activity, SubjectAccount, EventData
+| order by TimeGenerated desc

@@ -1,0 +1,19 @@
+// Title:       Directory role assignments (active or PIM-eligible)
+// Platform:    Microsoft Sentinel / Log Analytics
+// Tables:      AuditLogs
+// MITRE:       T1098.003
+// Description: Any member added to an Entra directory role. Global Administrator, Privileged Role Administrator, Application Administrator and Hybrid Identity Administrator matter most.
+// Tuning:      PIM activations appear as 'Add member to role completed (PIM activation)'; keep them but sort by role.
+let lookback = 30d;
+AuditLogs
+| where TimeGenerated > ago(lookback)
+| where Category == "RoleManagement"
+| where OperationName has "member to role"
+| extend Actor = coalesce(tostring(InitiatedBy.user.userPrincipalName), tostring(InitiatedBy.app.displayName)),
+         Target = coalesce(tostring(TargetResources[0].userPrincipalName), tostring(TargetResources[0].displayName))
+| mv-apply p = TargetResources[0].modifiedProperties on (
+    where tostring(p.displayName) == "Role.DisplayName"
+    | extend Role = trim(@'"', tostring(p.newValue))
+  )
+| project TimeGenerated, OperationName, Role, Target, Actor, Result, CorrelationId
+| order by TimeGenerated desc

@@ -1,0 +1,14 @@
+// Title:       kubectl exec / attach into pods
+// Platform:    Microsoft Sentinel / Log Analytics
+// Tables:      AKSAuditAdmin
+// MITRE:       T1609
+// Description: Interactive command execution inside running containers via the API server.
+// Tuning:      Needs the kube-audit-admin diagnostic category in resource-specific mode. Break-glass and SRE tooling will appear.
+let lookback = 7d;
+AKSAuditAdmin
+| where TimeGenerated > ago(lookback)
+| where tostring(ObjectRef.subresource) in ("exec", "attach")
+| extend Who = tostring(User.username), Namespace = tostring(ObjectRef.namespace), Pod = tostring(ObjectRef.name),
+         Code = toint(ResponseStatus.code)
+| project TimeGenerated, _ResourceId, Who, Namespace, Pod, Verb, Code, SourceIps, UserAgent, RequestUri
+| order by TimeGenerated desc

@@ -1,0 +1,15 @@
+# Tenant-specific config - never commit IDs, thumbprints or server names
+config/hunt.config.psd1
+
+# Hunt output: evidence, possibly personal data
+output/
+*-hunt-*/
+ad-hunt-*/
+aadconnect-hunt-*/
+exchange-hunt-*/
+
+# Certificates and keys
+*.pfx
+*.cer
+*.pem
+*.key

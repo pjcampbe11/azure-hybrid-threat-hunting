@@ -1,0 +1,13 @@
+// Title:       AD FS authentications seen by Defender for Identity
+// Platform:    Microsoft Defender XDR advanced hunting (Graph runHuntingQuery)
+// Tables:      IdentityLogonEvents
+// MITRE:       T1078, T1606.002
+// Description: AD FS logons by account and source; pair with EntraIdSignInEvents TokenIssuerType to spot tokens without an AD FS logon.
+// Tuning:      Needs the MDI sensor on AD FS servers (Verbose AD FS auditing required).
+let lookback = 7d;
+IdentityLogonEvents
+| where Timestamp > ago(lookback)
+| where Protocol contains "Adfs"
+| summarize Logons = count(), Failures = countif(ActionType == "LogonFailed"), IPs = make_set(IPAddress, 10),
+            First = min(Timestamp), Last = max(Timestamp) by AccountUpn
+| order by Failures desc, Logons desc

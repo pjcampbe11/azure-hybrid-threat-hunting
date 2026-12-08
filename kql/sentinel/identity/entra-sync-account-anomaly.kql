@@ -1,0 +1,16 @@
+// Title:       Entra Connect sync account signing in from an unexpected IP or app
+// Platform:    Microsoft Sentinel / Log Analytics
+// Tables:      SigninLogs, AADNonInteractiveUserSignInLogs
+// MITRE:       T1078.004
+// Description: The legacy On-Premises Directory Synchronization Service Account (Sync_*) should only sign in from the Entra Connect servers.
+// Tuning:      Put your Entra Connect servers' egress IPs in AllowedIPs. Newer builds use the app-based identity instead; watch AADServicePrincipalSignInLogs for it.
+let lookback = 30d;
+let AllowedIPs = dynamic(["203.0.113.10"]);   // replace with your Entra Connect egress IPs
+union isfuzzy=true SigninLogs, AADNonInteractiveUserSignInLogs
+| where TimeGenerated > ago(lookback)
+| where UserPrincipalName startswith "Sync_" or UserPrincipalName startswith "ADToAADSyncServiceAccount"
+| where not(IPAddress in (AllowedIPs))
+| summarize Count = count(), First = min(TimeGenerated), Last = max(TimeGenerated),
+            Apps = make_set(AppDisplayName, 10), Results = make_set(ResultType, 10)
+    by UserPrincipalName, IPAddress, Location
+| order by Last desc

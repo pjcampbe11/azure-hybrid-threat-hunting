@@ -1,0 +1,15 @@
+// Title:       Anonymous requests and authentication failures against the Kubernetes API
+// Platform:    Microsoft Sentinel / Log Analytics
+// Tables:      AKSAudit
+// MITRE:       T1078.001
+// Description: system:anonymous requests and 401/403 bursts by source IP - API server probing.
+// Tuning:      AKSAudit includes get/list and can be large; keep lookback short or set the table to the Basic plan.
+let lookback = 1d;
+AKSAudit
+| where TimeGenerated > ago(lookback)
+| extend Who = tostring(User.username), Code = toint(ResponseStatus.code)
+| where Who == "system:anonymous" or Code in (401, 403)
+| mv-expand SourceIp = SourceIps to typeof(string)
+| summarize Requests = count(), Codes = make_set(Code), Paths = make_set(RequestUri, 15), Users = make_set(Who, 10)
+    by _ResourceId, SourceIp
+| order by Requests desc

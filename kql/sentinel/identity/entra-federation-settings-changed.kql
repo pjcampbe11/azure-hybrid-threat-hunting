@@ -1,0 +1,17 @@
+// Title:       Domain federation or authentication settings changed (AD FS trust tampering)
+// Platform:    Microsoft Sentinel / Log Analytics
+// Tables:      AuditLogs
+// MITRE:       T1484.002
+// Description: Changes to a domain's federation trust: new signing certificate, issuer, or switching a domain to federated. Used to set up Golden SAML-style access to the cloud.
+// Tuning:      Planned AD FS certificate rollovers show up here too; match each event to a change ticket.
+let lookback = 90d;
+AuditLogs
+| where TimeGenerated > ago(lookback)
+| where OperationName in ("Set federation settings on domain", "Set domain authentication", "Update domain",
+                          "Add unverified domain", "Verify domain", "Add domain to company")
+| extend Actor = coalesce(tostring(InitiatedBy.user.userPrincipalName), tostring(InitiatedBy.app.displayName)),
+         ActorIP = tostring(InitiatedBy.user.ipAddress),
+         Domain = tostring(TargetResources[0].displayName),
+         Changes = TargetResources[0].modifiedProperties
+| project TimeGenerated, OperationName, Domain, Actor, ActorIP, Changes, Result
+| order by TimeGenerated desc

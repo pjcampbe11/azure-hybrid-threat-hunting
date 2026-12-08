@@ -1,0 +1,19 @@
+// Title:       New services and scheduled tasks (persistence)
+// Platform:    Microsoft Sentinel / Log Analytics
+// Tables:      SecurityEvent, Event
+// MITRE:       T1543.003, T1053.005
+// Description: 7045 (System log, Event table), 4697 (service installed) and 4698 (scheduled task created).
+// Tuning:      Software installs create both; look for binaries in user-writable paths, PowerShell or cmd in the action, and odd hours.
+let lookback = 7d;
+union isfuzzy=true
+  (Event
+   | where TimeGenerated > ago(lookback)
+   | where EventLog == "System" and EventID == 7045
+   | project TimeGenerated, Computer, EventID, Detail = RenderedDescription, Actor = UserName),
+  (SecurityEvent
+   | where TimeGenerated > ago(lookback)
+   | where EventID in (4697, 4698)
+   | project TimeGenerated, Computer, EventID, Detail = EventData, Actor = SubjectAccount)
+| where Detail has_any ("powershell", "cmd.exe", "rundll32", "regsvr32", "mshta", "http")
+     or Detail matches regex @'(?i)\\(users|temp|programdata|perflogs)\\'
+| order by TimeGenerated desc

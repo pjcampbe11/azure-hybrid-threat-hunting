@@ -1,0 +1,23 @@
+// Title:       MFA fatigue: repeated MFA denials or timeouts followed by success
+// Platform:    Microsoft Sentinel / Log Analytics
+// Tables:      SigninLogs
+// MITRE:       T1621
+// Description: Users with several MFA push denials or unanswered prompts, then a successful sign-in shortly after.
+// Tuning:      500121 = strong authentication failed; ResultDescription text differs by method. Tune MinFailures.
+let lookback = 7d;
+let MinFailures = 3;
+let failures = SigninLogs
+    | where TimeGenerated > ago(lookback)
+    | where ResultType == "500121"
+    | summarize Failures = count(), FirstFail = min(TimeGenerated), LastFail = max(TimeGenerated),
+                FailIPs = make_set(IPAddress, 10) by UserPrincipalName
+    | where Failures >= MinFailures;
+failures
+| join kind=inner (
+    SigninLogs
+    | where TimeGenerated > ago(lookback) and ResultType == "0"
+    | project SuccessTime = TimeGenerated, UserPrincipalName, SuccessIP = IPAddress, AppDisplayName, AuthenticationRequirement
+  ) on UserPrincipalName
+| where SuccessTime between (FirstFail .. (LastFail + 1h))
+| project UserPrincipalName, Failures, FirstFail, LastFail, SuccessTime, SuccessIP, FailIPs, AppDisplayName, AuthenticationRequirement
+| order by Failures desc

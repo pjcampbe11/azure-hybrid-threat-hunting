@@ -1,0 +1,26 @@
+// Title:       Federated sign-ins to Entra with no matching AD FS credential validation (Golden SAML indicator)
+// Platform:    Microsoft Sentinel / Log Analytics
+// Tables:      SigninLogs, SecurityEvent
+// MITRE:       T1606.002
+// Description: A forged SAML token is accepted by Entra but AD FS never issued it, so there is no AD FS 1202/1200 event for that user around that time.
+// Tuning:      Needs AD FS 'Application Generated' auditing (Verbose) flowing to SecurityEvent. Clock skew and SSO cookies can cause gaps; widen Window if needed.
+let lookback = 7d;
+let Window = 10m;
+// AD FS events: 1200 = token issued, 1202 = fresh credential validated
+let adfs = SecurityEvent
+    | where TimeGenerated > ago(lookback)
+    | where EventSourceName == "AD FS Auditing" and EventID in (1200, 1202)
+    // The AD FS audit payload is XML inside EventData and may be stored escaped (&lt;UserId&gt;).
+    | extend AdfsUser = tolower(extract(@'(?:<|&lt;)UserId(?:>|&gt;)([^<&]+)', 1, EventData))
+    | where isnotempty(AdfsUser)
+    | project AdfsTime = TimeGenerated, AdfsUser;
+SigninLogs
+| where TimeGenerated > ago(lookback)
+| where ResultType == "0"
+| where TokenIssuerType =~ "ADFederationServices"
+| extend U = tolower(UserPrincipalName)
+| join kind=leftouter adfs on $left.U == $right.AdfsUser
+| summarize Matched = countif(abs(datetime_diff('second', TimeGenerated, AdfsTime)) <= toint(Window / 1s))
+    by TimeGenerated, UserPrincipalName, IPAddress, AppDisplayName, CorrelationId
+| where Matched == 0
+| order by TimeGenerated desc

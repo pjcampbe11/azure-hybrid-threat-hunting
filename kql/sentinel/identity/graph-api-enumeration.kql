@@ -1,0 +1,19 @@
+// Title:       Bulk directory enumeration through Microsoft Graph
+// Platform:    Microsoft Sentinel / Log Analytics
+// Tables:      MicrosoftGraphActivityLogs
+// MITRE:       T1087.004
+// Description: Apps or users pulling large numbers of users, groups, service principals or role assignments - typical of AzureHound/ROADtools-style reconnaissance.
+// Tuning:      Backup, IGA and HR sync apps are noisy; allow-list their AppIds after review.
+let lookback = 7d;
+let MinRequests = 500;
+MicrosoftGraphActivityLogs
+| where TimeGenerated > ago(lookback)
+| where RequestMethod == "GET"
+| extend Path = tolower(tostring(parse_url(RequestUri).Path))
+| where Path has_any ("/users", "/groups", "/serviceprincipals", "/applications", "/directoryroles",
+                      "/rolemanagement", "/devices", "/oauth2permissiongrants")
+| summarize Requests = count(), DistinctPaths = dcount(Path), IPs = make_set(IPAddress, 10),
+            UserAgents = make_set(UserAgent, 5), First = min(TimeGenerated), Last = max(TimeGenerated)
+    by AppId, ServicePrincipalId, UserId, bin(TimeGenerated, 1h)
+| where Requests >= MinRequests
+| order by Requests desc

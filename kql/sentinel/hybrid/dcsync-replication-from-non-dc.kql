@@ -1,0 +1,17 @@
+// Title:       DCSync: directory replication requested by an account that isn't a DC
+// Platform:    Microsoft Sentinel / Log Analytics
+// Tables:      SecurityEvent
+// MITRE:       T1003.006
+// Description: 4662 with the DS-Replication-Get-Changes(-All) GUIDs where the subject isn't a machine account. The Entra Connect AD DS connector account (MSOL_*) does this legitimately.
+// Tuning:      Requires Directory Service Access auditing with a SACL on the domain root (Defender for Identity configures this).
+let lookback = 7d;
+SecurityEvent
+| where TimeGenerated > ago(lookback)
+| where EventID == 4662
+| where Properties has_any ("1131f6aa-9c07-11d1-f79f-00c04fc2dcd2", "1131f6ad-9c07-11d1-f79f-00c04fc2dcd2",
+                            "89e95b76-444d-4c62-991a-0facbeda640c")
+| where SubjectUserName !endswith "$"
+| where SubjectUserName !startswith "MSOL_"     // Entra Connect AD DS connector account - verify it is yours
+| summarize Count = count(), First = min(TimeGenerated), Last = max(TimeGenerated), DCs = make_set(Computer)
+    by SubjectAccount, SubjectUserName
+| order by Last desc

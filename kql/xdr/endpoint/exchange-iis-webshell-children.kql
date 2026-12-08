@@ -1,0 +1,14 @@
+// Title:       Web shell behaviour: IIS worker process (w3wp) spawning shells on Exchange / web servers
+// Platform:    Microsoft Defender XDR advanced hunting (Graph runHuntingQuery)
+// Tables:      DeviceProcessEvents
+// MITRE:       T1505.003
+// Description: w3wp.exe or UMWorkerProcess.exe starting cmd, PowerShell or recon tools - the pattern seen in ProxyLogon/ProxyShell exploitation.
+// Tuning:      Some web apps legitimately shell out; Exchange servers essentially never should.
+let lookback = 30d;
+DeviceProcessEvents
+| where Timestamp > ago(lookback)
+| where InitiatingProcessFileName in~ ("w3wp.exe", "UMWorkerProcess.exe", "UMService.exe")
+| where FileName in~ ("cmd.exe", "powershell.exe", "pwsh.exe", "whoami.exe", "net.exe", "net1.exe", "nltest.exe",
+                      "certutil.exe", "rundll32.exe", "csc.exe", "wmic.exe", "tasklist.exe", "procdump.exe")
+| project Timestamp, DeviceName, InitiatingProcessFileName, InitiatingProcessCommandLine, FileName, ProcessCommandLine, AccountName
+| order by Timestamp desc

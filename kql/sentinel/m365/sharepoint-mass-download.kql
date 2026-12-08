@@ -1,0 +1,16 @@
+// Title:       Mass file download from SharePoint / OneDrive
+// Platform:    Microsoft Sentinel / Log Analytics
+// Tables:      OfficeActivity
+// MITRE:       T1213.002
+// Description: Users downloading an unusually large number of files in an hour.
+// Tuning:      Sync clients produce FileSyncDownloadedFull in bulk on new devices; check UserAgent and device.
+let lookback = 7d;
+let MinFiles = 200;
+OfficeActivity
+| where TimeGenerated > ago(lookback)
+| where OfficeWorkload in ("SharePoint", "OneDrive")
+| where Operation in ("FileDownloaded", "FileSyncDownloadedFull")
+| summarize Files = dcount(OfficeObjectId), Sites = make_set(Site_Url, 10), IPs = make_set(ClientIP, 10),
+            Agents = make_set(UserAgent, 5) by UserId, bin(TimeGenerated, 1h)
+| where Files >= MinFiles
+| order by Files desc

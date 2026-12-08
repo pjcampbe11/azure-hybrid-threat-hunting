@@ -1,0 +1,16 @@
+// Title:       On-prem privileged group changes seen by Defender for Identity
+// Platform:    Microsoft Defender XDR advanced hunting (Graph runHuntingQuery)
+// Tables:      IdentityDirectoryEvents
+// MITRE:       T1098
+// Description: Group Membership changed events where the target group is privileged.
+// Tuning:      Needs the Defender for Identity sensor on DCs.
+let lookback = 30d;
+let Privileged = dynamic(["Domain Admins", "Enterprise Admins", "Schema Admins", "Administrators", "Account Operators",
+                          "Backup Operators", "Server Operators", "DnsAdmins", "Key Admins", "Enterprise Key Admins"]);
+IdentityDirectoryEvents
+| where Timestamp > ago(lookback)
+| where ActionType == "Group Membership changed"
+| extend ToGroup = tostring(AdditionalFields["TO.GROUP"]), FromGroup = tostring(AdditionalFields["FROM.GROUP"])
+| where ToGroup in~ (Privileged) or FromGroup in~ (Privileged)
+| project Timestamp, ToGroup, FromGroup, TargetAccountUpn, TargetAccountDisplayName, AccountName, AccountDomain, DeviceName, AdditionalFields
+| order by Timestamp desc

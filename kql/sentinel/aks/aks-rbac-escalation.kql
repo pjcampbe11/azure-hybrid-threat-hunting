@@ -1,0 +1,16 @@
+// Title:       Kubernetes RBAC changes: (cluster)role bindings created or modified
+// Platform:    Microsoft Sentinel / Log Analytics
+// Tables:      AKSAuditAdmin
+// MITRE:       T1098
+// Description: Creation or update of ClusterRoleBindings/RoleBindings, especially to cluster-admin.
+// Tuning:      GitOps controllers (Flux/Argo) make these routinely; filter their service accounts.
+let lookback = 30d;
+AKSAuditAdmin
+| where TimeGenerated > ago(lookback)
+| where tostring(ObjectRef.resource) in ("clusterrolebindings", "rolebindings", "clusterroles", "roles")
+| where Verb in ("create", "update", "patch")
+| extend Who = tostring(User.username), Kind = tostring(ObjectRef.resource), Name = tostring(ObjectRef.name),
+         Namespace = tostring(ObjectRef.namespace), Body = tostring(RequestObject)
+| extend ToClusterAdmin = Body has "cluster-admin"
+| project TimeGenerated, _ResourceId, Who, Verb, Kind, Namespace, Name, ToClusterAdmin, SourceIps, UserAgent
+| order by ToClusterAdmin desc, TimeGenerated desc

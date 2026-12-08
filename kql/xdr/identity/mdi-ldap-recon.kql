@@ -1,0 +1,15 @@
+// Title:       LDAP reconnaissance of privileged groups and SPNs
+// Platform:    Microsoft Defender XDR advanced hunting (Graph runHuntingQuery)
+// Tables:      IdentityQueryEvents
+// MITRE:       T1087.002, T1069.002
+// Description: Accounts or devices issuing LDAP queries for admin groups, SPNs or delegation flags (BloodHound/SharpHound-style).
+// Tuning:      Monitoring and IAM tools query AD constantly; baseline by DeviceName.
+let lookback = 7d;
+IdentityQueryEvents
+| where Timestamp > ago(lookback)
+| where ActionType == "LDAP query"
+| where Query has_any ("admincount=1", "serviceprincipalname=", "msds-allowedtodelegateto", "useraccountcontrol:1.2.840.113556.1.4.803:=524288",
+                       "Domain Admins", "Enterprise Admins", "objectclass=trusteddomain")
+| summarize Queries = count(), Distinct = dcount(Query), Sample = make_set(Query, 10)
+    by DeviceName, AccountName, IPAddress
+| order by Distinct desc

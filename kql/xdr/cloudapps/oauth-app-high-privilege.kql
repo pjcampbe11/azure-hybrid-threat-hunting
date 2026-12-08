@@ -1,0 +1,13 @@
+// Title:       OAuth apps with high-privilege permissions (app governance inventory)
+// Platform:    Microsoft Defender XDR advanced hunting (Graph runHuntingQuery)
+// Tables:      OAuthAppInfo
+// MITRE:       T1528
+// Description: Apps registered or consented in the tenant with high privilege level, newest first.
+// Tuning:      OAuthAppInfo is in preview and needs Defender for Cloud Apps app governance.
+let lookback = 30d;
+OAuthAppInfo
+| where Timestamp > ago(lookback)
+| summarize arg_max(Timestamp, *) by OAuthAppId
+| where PrivilegeLevel =~ "High"
+| project Timestamp, AppName, OAuthAppId, VerifiedPublisher, AppOrigin, PrivilegeLevel, Permissions, AddedOnTime, AppStatus
+| order by AddedOnTime desc

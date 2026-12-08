@@ -1,0 +1,15 @@
+// Title:       Encoded or download-cradle PowerShell (4688 with command line)
+// Platform:    Microsoft Sentinel / Log Analytics
+// Tables:      SecurityEvent
+// MITRE:       T1059.001
+// Description: Process creation events for PowerShell with -enc / FromBase64String / DownloadString / IEX patterns.
+// Tuning:      Needs 'Include command line in process creation events'. Management agents (SCCM, Intune) use -enc; baseline by parent process.
+let lookback = 7d;
+SecurityEvent
+| where TimeGenerated > ago(lookback)
+| where EventID == 4688
+| where NewProcessName has_any ("powershell.exe", "pwsh.exe")
+| where CommandLine has_any ("-enc", "-encodedcommand", "frombase64string", "downloadstring", "downloadfile",
+                             "iex", "invoke-expression", "net.webclient", "-w hidden", "-windowstyle hidden", "bypass")
+| project TimeGenerated, Computer, Account, ParentProcessName, NewProcessName, CommandLine
+| order by TimeGenerated desc

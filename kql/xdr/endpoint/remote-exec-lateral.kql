@@ -1,0 +1,15 @@
+// Title:       Lateral movement: remote service / WMI / WinRM process creation
+// Platform:    Microsoft Defender XDR advanced hunting (Graph runHuntingQuery)
+// Tables:      DeviceProcessEvents
+// MITRE:       T1021.006, T1047, T1569.002
+// Description: Processes launched by WmiPrvSE, wsmprovhost (WinRM) or services.exe with shells or admin tools.
+// Tuning:      Your own Invoke-RemoteTriage runs appear under wsmprovhost.exe - filter by your hunt account.
+let lookback = 7d;
+DeviceProcessEvents
+| where Timestamp > ago(lookback)
+| where InitiatingProcessFileName in~ ("WmiPrvSE.exe", "wsmprovhost.exe", "services.exe")
+| where FileName in~ ("cmd.exe", "powershell.exe", "pwsh.exe", "rundll32.exe", "regsvr32.exe", "mshta.exe")
+| where not(InitiatingProcessFileName =~ "services.exe" and FileName =~ "svchost.exe")
+| summarize Count = count(), Devices = dcount(DeviceName), Sample = take_any(ProcessCommandLine)
+    by InitiatingProcessFileName, FileName, AccountName
+| order by Devices desc

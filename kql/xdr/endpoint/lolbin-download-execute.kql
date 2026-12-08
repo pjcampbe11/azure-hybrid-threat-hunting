@@ -1,0 +1,15 @@
+// Title:       Living-off-the-land binaries downloading or executing remote content
+// Platform:    Microsoft Defender XDR advanced hunting (Graph runHuntingQuery)
+// Tables:      DeviceProcessEvents
+// MITRE:       T1105, T1218
+// Description: certutil, bitsadmin, mshta, rundll32, regsvr32 and PowerShell with URLs or decode switches.
+// Tuning:      Software deployment tools use some of these; group by InitiatingProcessFileName to baseline.
+let lookback = 7d;
+DeviceProcessEvents
+| where Timestamp > ago(lookback)
+| where (FileName in~ ("certutil.exe") and ProcessCommandLine has_any ("-urlcache", "-decode", "-split"))
+     or (FileName in~ ("bitsadmin.exe") and ProcessCommandLine has_any ("/transfer", "/addfile"))
+     or (FileName in~ ("mshta.exe", "regsvr32.exe", "rundll32.exe") and ProcessCommandLine has_any ("http:", "https:", "javascript:", "scrobj"))
+     or (FileName in~ ("powershell.exe", "pwsh.exe") and ProcessCommandLine has_any ("downloadstring", "downloadfile", "invoke-webrequest", "iwr ", "frombase64string", "-enc"))
+| project Timestamp, DeviceName, AccountName, InitiatingProcessFileName, FileName, ProcessCommandLine, SHA256
+| order by Timestamp desc

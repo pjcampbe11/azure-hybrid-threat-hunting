@@ -1,0 +1,21 @@
+// Title:       User or admin consent granted to an application
+// Platform:    Microsoft Sentinel / Log Analytics
+// Tables:      AuditLogs
+// MITRE:       T1528
+// Description: Illicit consent grants give an attacker-controlled app persistent token access without a password.
+// Tuning:      Review the scopes in ConsentDetail; offline_access + Mail.Read/Files.Read.All from an unknown publisher is the classic pattern.
+let lookback = 30d;
+AuditLogs
+| where TimeGenerated > ago(lookback)
+| where OperationName == "Consent to application"
+| extend Actor = tostring(InitiatedBy.user.userPrincipalName),
+         ActorIP = tostring(InitiatedBy.user.ipAddress),
+         AppName = tostring(TargetResources[0].displayName),
+         AppId = tostring(TargetResources[0].id),
+         Props = TargetResources[0].modifiedProperties
+| mv-apply p = Props on (
+    where tostring(p.displayName) in ("ConsentContext.IsAdminConsent", "ConsentAction.Permissions")
+    | summarize ConsentDetail = make_bag(bag_pack(tostring(p.displayName), tostring(p.newValue)))
+  )
+| project TimeGenerated, Actor, ActorIP, AppName, AppId, ConsentDetail, Result
+| order by TimeGenerated desc

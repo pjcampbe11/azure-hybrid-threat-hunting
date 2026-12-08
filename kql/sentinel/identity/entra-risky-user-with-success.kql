@@ -1,0 +1,20 @@
+// Title:       ID Protection risk detections followed by a successful sign-in
+// Platform:    Microsoft Sentinel / Log Analytics
+// Tables:      AADUserRiskEvents, SigninLogs
+// MITRE:       T1078
+// Description: Pairs each risk detection (leaked credentials, anomalous token, unfamiliar properties...) with successful sign-ins in the next 24 hours.
+// Tuning:      Needs Entra ID P2 and the UserRiskEvents diagnostic category.
+let lookback = 7d;
+AADUserRiskEvents
+| where TimeGenerated > ago(lookback)
+| where RiskState == "atRisk"
+| project DetectedDateTime, UserPrincipalName, RiskEventType, RiskLevel, RiskIP = IpAddress
+| join kind=inner (
+    SigninLogs
+    | where TimeGenerated > ago(lookback) and ResultType == "0"
+    | project SignInTime = TimeGenerated, UserPrincipalName, IPAddress, AppDisplayName, Location
+  ) on UserPrincipalName
+| where SignInTime between (DetectedDateTime .. (DetectedDateTime + 24h))
+| summarize SignIns = count(), IPs = make_set(IPAddress, 10), Apps = make_set(AppDisplayName, 10)
+    by UserPrincipalName, RiskEventType, RiskLevel, DetectedDateTime, RiskIP
+| order by DetectedDateTime desc

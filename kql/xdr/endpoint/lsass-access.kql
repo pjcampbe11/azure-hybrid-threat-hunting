@@ -1,0 +1,15 @@
+// Title:       Credential dumping: processes opening LSASS
+// Platform:    Microsoft Defender XDR advanced hunting (Graph runHuntingQuery)
+// Tables:      DeviceEvents
+// MITRE:       T1003.001
+// Description: OpenProcessApiCall events targeting lsass.exe from processes that normally have no reason to.
+// Tuning:      EDR, backup and AV processes are expected; allow-list by signer after review.
+let lookback = 7d;
+DeviceEvents
+| where Timestamp > ago(lookback)
+| where ActionType == "OpenProcessApiCall"
+| where FileName =~ "lsass.exe"
+| where InitiatingProcessFileName !in~ ("MsMpEng.exe", "MsSense.exe", "SenseIR.exe", "csrss.exe", "wininit.exe", "svchost.exe", "lsm.exe")
+| summarize Count = count(), Cmd = take_any(InitiatingProcessCommandLine)
+    by DeviceName, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessAccountName
+| order by Count desc

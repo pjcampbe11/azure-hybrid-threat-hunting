@@ -1,0 +1,18 @@
+// Title:       Inbox rule created from an IP the user hasn't used before
+// Platform:    Microsoft Defender XDR advanced hunting (Graph runHuntingQuery)
+// Tables:      CloudAppEvents
+// MITRE:       T1564.008
+// Description: New-InboxRule/Set-InboxRule actions where the IP isn't in the user's 30-day history.
+// Tuning:      Needs Defender for Cloud Apps with the Microsoft 365 connector.
+let lookback = 1d;
+let baseline = 30d;
+let known = CloudAppEvents
+    | where Timestamp between (ago(baseline) .. ago(lookback))
+    | summarize KnownIPs = make_set(IPAddress, 500) by AccountObjectId;
+CloudAppEvents
+| where Timestamp > ago(lookback)
+| where ActionType in ("New-InboxRule", "Set-InboxRule", "UpdateInboxRules")
+| join kind=leftouter known on AccountObjectId
+| where isnull(KnownIPs) or not(set_has_element(KnownIPs, IPAddress))
+| project Timestamp, AccountDisplayName, AccountObjectId, IPAddress, CountryCode, ISP, ActionType, RawEventData
+| order by Timestamp desc

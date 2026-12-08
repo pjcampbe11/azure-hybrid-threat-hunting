@@ -1,0 +1,14 @@
+// Title:       Entra sign-ins with tokens issued by AD FS
+// Platform:    Microsoft Defender XDR advanced hunting (Graph runHuntingQuery)
+// Tables:      EntraIdSignInEvents
+// MITRE:       T1606.002
+// Description: Every successful federated sign-in, with device and risk context. Join to IdentityLogonEvents (AD FS) on AccountUpn to find tokens AD FS never issued.
+// Tuning:      EntraIdSignInEvents replaces AADSignInEventsBeta (needs Entra ID P2).
+let lookback = 7d;
+EntraIdSignInEvents
+| where Timestamp > ago(lookback)
+| where ErrorCode == 0
+| where TokenIssuerType =~ "ADFederationServices"
+| project Timestamp, AccountUpn, Application, IPAddress, Country, DeviceName, IsManaged, IsCompliant,
+          AuthenticationRequirement, RiskLevelDuringSignIn, UserAgent, CorrelationId
+| order by Timestamp desc

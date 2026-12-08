@@ -1,0 +1,18 @@
+// Title:       Storage key listing, disk export and snapshot creation
+// Platform:    Microsoft Sentinel / Log Analytics
+// Tables:      AzureActivity
+// MITRE:       T1530
+// Description: listKeys gives full data-plane access to a storage account; beginGetAccess creates a SAS URL to download a managed disk.
+// Tuning:      Backup products list keys and snapshot on schedule - baseline their Caller values.
+let lookback = 14d;
+AzureActivity
+| where TimeGenerated > ago(lookback)
+| where OperationNameValue in~ ("MICROSOFT.STORAGE/STORAGEACCOUNTS/LISTKEYS/ACTION",
+                                "MICROSOFT.COMPUTE/DISKS/BEGINGETACCESS/ACTION",
+                                "MICROSOFT.COMPUTE/SNAPSHOTS/BEGINGETACCESS/ACTION",
+                                "MICROSOFT.COMPUTE/SNAPSHOTS/WRITE",
+                                "MICROSOFT.CONTAINERSERVICE/MANAGEDCLUSTERS/LISTCLUSTERADMINCREDENTIAL/ACTION")
+| where ActivityStatusValue in~ ("Success", "Succeeded", "Start", "Started")
+| summarize Count = count(), First = min(TimeGenerated), Last = max(TimeGenerated), Resources = make_set(_ResourceId, 20)
+    by Caller, CallerIpAddress, OperationNameValue
+| order by Count desc

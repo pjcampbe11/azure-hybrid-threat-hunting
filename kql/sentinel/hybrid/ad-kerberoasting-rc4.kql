@@ -1,0 +1,22 @@
+// Title:       Kerberoasting: RC4 service tickets requested for many SPNs
+// Platform:    Microsoft Sentinel / Log Analytics
+// Tables:      SecurityEvent
+// MITRE:       T1558.003
+// Description: 4769 events with encryption type 0x17 (RC4) where one account asks for tickets to many services in a short time.
+// Tuning:      Legacy apps still request RC4; baseline them. Needs Kerberos Service Ticket Operations auditing on DCs.
+let lookback = 7d;
+let MinServices = 5;
+SecurityEvent
+| where TimeGenerated > ago(lookback)
+| where EventID == 4769
+// Parsed from EventData so it works regardless of which SecurityEvent columns are populated.
+| extend EncType = extract(@'Name="TicketEncryptionType">([^<]+)<', 1, EventData),
+         Service = extract(@'Name="ServiceName">([^<]+)<', 1, EventData),
+         Requestor = extract(@'Name="TargetUserName">([^<]+)<', 1, EventData),
+         ClientIp = extract(@'Name="IpAddress">([^<]+)<', 1, EventData)
+| where EncType == "0x17"
+| where Service !endswith "$" and Service !~ "krbtgt"
+| summarize Services = dcount(Service), ServiceList = make_set(Service, 25), First = min(TimeGenerated)
+    by Requestor, ClientIp, bin(TimeGenerated, 1h)
+| where Services >= MinServices
+| order by Services desc
